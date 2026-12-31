@@ -634,3 +634,172 @@ dialog::backdrop {
     padding: 18px;
   }
 }
+
+.mediaHead {
+  margin-bottom: 16px;
+}
+.mediaHead h2,
+.queueBar h2 {
+  margin: 0;
+}
+.mediaHead .seg {
+  width: 168px;
+}
+#photoDrop {
+  display: grid;
+  place-content: center;
+  gap: 6px;
+  background: #f8f7ff;
+  color: var(--purple);
+  min-height: 135px;
+  border: 1.5px dashed #b4ace6;
+  border-radius: 14px;
+  cursor: pointer;
+  text-align: center;
+}
+#photoDrop span {
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--muted);
+}
+#gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(133px, 1fr));
+  gap: 14px;
+  margin: 16px 0;
+}
+#gallery img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 10px;
+}
+#gallery .row {
+  gap: 0;
+}
+#gallery button {
+  padding: 5px;
+  font-size: 16px;
+}
+#schedule {
+  margin: 0;
+}
+#dateList {
+  max-height: 160px;
+  overflow: auto;
+  line-height: 2;
+  font-variant-numeric: tabular-nums;
+}
+#dates {
+  padding: 12px;
+  background: #f7f6ff;
+  border-radius: 10px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+.choices,
+.jobTitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.choices label {
+  padding: 7px 11px;
+  border-radius: 9px;
+  background: #f6f6fa;
+  margin: 0;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.choices label:has(:checked) {
+  background: var(--tint);
+  color: var(--purple);
+}
+#weekdays {
+  margin-top: 12px;
+}
+#agents p,
+#secret p,
+.queueBar .split {
+  margin: 12px 0;
+}
+#grant h3 {
+  margin: 22px 0 10px;
+  font-size: 14px;
+}
+#agents code,
+#secret code {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 14px 16px;
+  background: #f6f6fb;
+  font-size: 13px;
+  line-height: 1.8;
+  border-radius: 9px;
+  color: #403d57;
+  user-select: all;
+}
+#secret .buttons {
+  margin-top: 18px;
+}
+#tokens article,
+.queueBar {
+  margin-bottom: 16px;
+}
+#tokens article {
+  margin-top: 16px;
+}
+.jobTitle h3 {
+  overflow-wrap: anywhere;
+}
+.queueBar .buttons button {
+  border: 1px solid var(--line);
+  padding: 7px 13px;
+  border-radius: 8px;
+}
+#message {
+  max-height: 38vh;
+  overflow: auto;
+}
+.part[data-state='paused'] span {
+  color: #94600a;
+}
+@media (max-width: 980px) {
+  aside,
+  nav {
+    flex-wrap: wrap;
+  }
+  nav button {
+    font-size: 13px;
+    padding: 8px 5px;
+  }
+  nav svg {
+    display: none;
+  }
+}
+@media (max-width: 570px) {
+  #history .row {
+    flex-wrap: wrap;
+  }
+  nav {
+    gap: 2px;
+  }
+  nav button {
+    font-size: 12px;
+    padding: 7px 3px;
+  }
+  #total {
+    display: none;
+  }
+  .queueBar .buttons {
+    gap: 4px;
+  }
+  .queueBar .buttons button {
+    padding: 7px 9px;
+  }
+  .mediaHead .seg {
+    width: 136px;
+  }
+}

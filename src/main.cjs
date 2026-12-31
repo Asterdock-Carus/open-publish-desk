@@ -5,6 +5,8 @@ const http = require('node:http'),
   crypto = require('node:crypto')
 const { Transform } = require('node:stream')
 const { pipeline } = require('node:stream/promises')
+const { saveAlbum } = require('./album.cjs')
+const agents = require('./agents.cjs')
 const { Desk, validate } = require('./desk.cjs')
 const { fail } = require('./platforms.cjs')
 const { probe, suggest } = require('./custom.cjs')
@@ -18,6 +20,8 @@ const base =
   )
 const pages = {
   '/': 'index.html',
+  '/calendar.js': 'calendar.js',
+  '/studio.js': 'studio.js',
   '/app.js': 'app.js',
   '/style.css': 'style.css',
   '/mark.svg': 'mark.svg',
@@ -28,11 +32,12 @@ const mime = {
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
 }
-async function receive(req, desk) {
+async function receive(req, desk, guard) {
   const meta = JSON.parse(
     Buffer.from(req.headers['x-meta'] || '', 'base64').toString('utf8'),
   )
   validate(meta, desk.accounts)
+  if (meta.format === 'photos') return saveAlbum(req, desk, meta, guard)
   const filename = path.basename(meta.filename),
     ext = path.extname(filename).toLowerCase()
   const coverSize = meta.coverSize ?? 0
@@ -100,15 +105,15 @@ async function receive(req, desk) {
         mode: 0o600,
       })
     }
-    return {
-      id: desk.add(meta, {
-        filename,
-        file,
-        cover,
-        bytes,
-        hash: hash.digest('hex'),
-      }).id,
-    }
+    const job = desk.add(meta, {
+      filename,
+      file,
+      cover,
+      bytes,
+      hash: hash.digest('hex'),
+      ...guard?.(),
+    })
+    return { id: job.id, count: job.count, series: job.series }
   } catch (e) {
     fs.rmSync(dest, { force: true })
     if (cover) fs.rmSync(path.join(desk.root, cover), { force: true })
@@ -136,6 +141,8 @@ function start({ port = 17843, root = base, sessions, drivers } = {}) {
       }
       try {
         if (req.headers.host !== host) return reply({}, 403)
+        if (req.url === '/mcp' || req.url.startsWith('/api/v1/'))
+          return await agents.route(req, desk, reply, receive)
         if (req.method === 'GET' && Object.hasOwn(pages, req.url)) {
           const file = pages[req.url]
           const data = fs.readFileSync(
@@ -163,6 +170,12 @@ function start({ port = 17843, root = base, sessions, drivers } = {}) {
         for await (const chunk of req) data += chunk
         const d = JSON.parse(data || '{}')
         switch (req.url) {
+          case '/agent-create':
+            return reply(agents.issue(desk, d))
+          case '/agent-revoke':
+            return reply(agents.revoke(desk, d.id))
+          case '/batch':
+            return reply(desk.batch(d))
           case '/state':
             return reply(desk.status())
           case '/save':
@@ -172,7 +185,8 @@ function start({ port = 17843, root = base, sessions, drivers } = {}) {
             return reply()
           case '/login': {
             const a = desk.get(d.id)
-            if (!a.enabled || desk.busy(a.id)) fail('账号已停用或有待执行任务')
+            if (!a.enabled || desk.locks.has(a.id))
+              fail('账号已停用或任务正在执行')
             await desk.sessions.login(a)
             return reply()
           }

@@ -23,3 +23,9 @@ queue.json
 accounts.json
 .DS_Store
 Thumbs.db
+
+
+desk.json
+inbox/
+*.png
+!docs/preview.png

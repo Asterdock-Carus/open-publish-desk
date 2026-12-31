@@ -5,8 +5,12 @@ const { account, defaults, sites, str, fail } = require('./platforms.cjs')
 const { Sessions, delay } = require('./browser.cjs')
 const builtIn = require('./publish.cjs')
 const custom = require('./custom.cjs')
+const { batch, files, expand } = require('./planner.cjs')
+const { validateSizes } = require('./album.cjs')
+const photos = require('./photos.cjs')
 const running = ['opening', 'uploading', 'filling', 'waiting']
-const live = (s) => s === 'queued' || s === 'sending' || running.includes(s)
+const live = (s) =>
+  s === 'paused' || s === 'queued' || s === 'sending' || running.includes(s)
 const minute = 60000
 function validate(d, accounts, now = Date.now()) {
   if (!['timer', 'now', 'fill'].includes(d.mode)) fail('请选择发布模式')
@@ -23,6 +27,13 @@ function validate(d, accounts, now = Date.now()) {
   if (selected.some((a) => !a)) fail('目标账号不可用，请刷新页面')
   if (!d.revisions || selected.some((a) => d.revisions[a.id] !== a.rev))
     fail('账号设置已变化，请刷新并确认')
+  const format = d.format ?? 'video'
+  if (!['video', 'photos'].includes(format)) fail('请选择视频或图文')
+  const album = format === 'photos'
+  if (album) {
+    validateSizes(d.sizes)
+    if (d.coverSize) fail('图文使用首图作为封面')
+  }
   const has = (type) => selected.some((a) => a.type === type)
   const when = d.mode === 'timer' ? d.when : now
   if (
@@ -41,12 +52,16 @@ function validate(d, accounts, now = Date.now()) {
   )
     fail('最多 5 个标签，每个 1–20 字')
   const tags = [...new Set(d.tags)]
-  if (has('bili') && !tags.length) fail('哔哩哔哩投稿需要标签')
-  const short = has('wx') ? str(d.short, 16, true) : ''
-  if (has('wx') && (short.length < 6 || /[^\p{L}\p{N} ]/u.test(short)))
+  if (!album && has('bili') && !tags.length) fail('哔哩哔哩投稿需要标签')
+  const short = !album && has('wx') ? str(d.short, 16, true) : ''
+  if (
+    !album &&
+    has('wx') &&
+    (short.length < 6 || /[^\p{L}\p{N} ]/u.test(short))
+  )
     fail('视频号短标题需 6–16 字，不含标点')
   const extras = {}
-  if (has('wb')) {
+  if (!album && has('wb')) {
     if (!d.coverSize) fail('请为微博选择封面')
     if (
       !['原创', '二创'].includes(d.kind) ||
@@ -90,6 +105,7 @@ function validate(d, accounts, now = Date.now()) {
   }
   return {
     parts,
+    format,
     mode: d.mode,
     when,
     title,
@@ -118,6 +134,7 @@ class Desk {
       : { accounts: defaults().map((a) => ({ ...a, rev: 1 })), jobs: [] }
     this.accounts = state.accounts
     this.jobs = state.jobs
+    this.agents = state.agents || []
     for (const j of this.jobs)
       for (const part of Object.values(j.parts)) {
         if (part.state === 'sending')
@@ -133,7 +150,11 @@ class Desk {
   save() {
     fs.writeFileSync(
       this.path + '.tmp',
-      JSON.stringify({ accounts: this.accounts, jobs: this.jobs }),
+      JSON.stringify({
+        accounts: this.accounts,
+        jobs: this.jobs,
+        agents: this.agents,
+      }),
       { flush: true, mode: 0o600 },
     )
     fs.renameSync(this.path + '.tmp', this.path)
@@ -181,9 +202,16 @@ class Desk {
       accounts: this.accounts.map((a) => ({
         ...a,
         busy: this.busy(a.id),
+        executing: this.locks.has(a.id),
         status: this.sessions.state(a),
       })),
-      jobs: this.jobs.map(({ hash, file, cover, ...j }) => j),
+      jobs: this.jobs.map(
+        ({ hash, file, cover, images, requestKey, ...j }) => j,
+      ),
+      agents: this.agents.map(({ digest, ...a }) => ({
+        ...a,
+        inbox: path.join(this.root, 'inbox', a.id),
+      })),
     }
   }
   add(input, asset, now = Date.now()) {
@@ -193,18 +221,21 @@ class Desk {
         for (const id of Object.keys(data.parts)) {
           const old = j.parts[id]
           if (old && !['cancelled', 'missed', 'manual'].includes(old.state))
-            fail(old.name + ' 已有相同视频记录，请先核对平台')
+            fail(old.name + ' 已有相同视频或图文记录，请先核对平台')
         }
       }
-    const job = { ...data, ...asset, id: randomUUID(), created: now }
-    this.jobs.unshift(job)
+    const list = expand(data, input, asset, now)
+    this.jobs.unshift(...list)
     try {
       this.save()
     } catch (e) {
-      this.jobs.shift()
+      this.jobs.splice(0, list.length)
       throw e
     }
-    return job
+    return list[0]
+  }
+  batch(d, now) {
+    return batch(this, d, now)
   }
   change(part, state, note) {
     Object.assign(part, { state, note, at: Date.now() })
@@ -243,13 +274,18 @@ class Desk {
       this.jobs = this.jobs.filter((x) => x !== j)
       this.save()
       for (const id of Object.keys(j.parts)) this.pages.delete(j.id + id)
-      for (const f of [j.file, j.cover])
-        if (f && path.basename(f) === f)
+      for (const f of files(j))
+        if (
+          path.basename(f) === f &&
+          !this.jobs.some((other) => files(other).includes(f))
+        )
           fs.rmSync(path.join(this.root, f), { force: true })
     } else fail('操作无效')
   }
   tick(now = Date.now()) {
-    for (const job of [...this.jobs].reverse())
+    for (const job of [...this.jobs].sort(
+      (a, b) => a.when - b.when || a.created - b.created,
+    ))
       for (const [id, part] of Object.entries(job.parts)) {
         if (part.state !== 'queued' || job.when > now + 10 * minute) continue
         if (now - job.when > 5 * minute) {
@@ -272,8 +308,16 @@ class Desk {
       const a = this.get(id)
       if (!a.enabled || part.origin !== new URL(a.edit).origin)
         fail('账号配置改变')
-      const file = path.join(this.root, j.file)
-      if (fs.statSync(file).size !== j.bytes) fail('本地素材已更改')
+      const album = j.format === 'photos'
+      const file = album
+        ? j.images.map((f) => path.join(this.root, f))
+        : path.join(this.root, j.file)
+      if (
+        album
+          ? file.some((f, i) => fs.statSync(f).size !== j.sizes[i])
+          : fs.statSync(file).size !== j.bytes
+      )
+        fail('本地素材已更改')
       const ctx = await this.sessions.context(a)
       if (!active()) return
       const p = await ctx.newPage()
@@ -293,14 +337,16 @@ class Desk {
             update,
             active,
           )
-        : await this.drivers.builtIn.prepare(
-            p,
-            a.type,
-            opts,
-            file,
-            update,
-            active,
-          )
+        : album
+          ? await photos.prepare(p, a.type, opts, file, update, active)
+          : await this.drivers.builtIn.prepare(
+              p,
+              a.type,
+              opts,
+              file,
+              update,
+              active,
+            )
       if (!active()) return
       if (j.mode === 'fill') {
         update('filled', '已预填，未点击发布')
@@ -321,6 +367,7 @@ class Desk {
         return true
       }
       if (isCustom) await this.drivers.custom.sendCustom(p, a, button, mark)
+      else if (album) await photos.send(p, a.type, button, mark)
       else await this.drivers.builtIn.send(p, a.type, button, mark)
       if (part.state === 'sending')
         this.change(

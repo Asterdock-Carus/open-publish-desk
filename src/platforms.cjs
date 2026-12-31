@@ -23,7 +23,16 @@ const sites = {
   },
   wb: { name: '微博', edit: 'https://weibo.com/upload/channel', limit: 30 },
 }
-const fields = ['file', 'title', 'body', 'cover', 'ready', 'submit', 'success']
+const fields = [
+  'file',
+  'photos',
+  'title',
+  'body',
+  'cover',
+  'ready',
+  'submit',
+  'success',
+]
 function fail(message) {
   throw Object.assign(new Error(message), { public: message })
 }

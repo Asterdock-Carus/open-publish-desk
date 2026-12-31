@@ -31,12 +31,24 @@ async function setFile(p, a, key, file, active) {
   if (!(await loc.evaluate((e) => e.tagName === 'INPUT' && e.type === 'file')))
     fail('上传框必须是文件输入控件')
   if (!active() || !trusted(a, p)) fail('已停止或发布页域名改变')
+  if (
+    Array.isArray(file) &&
+    file.length > 1 &&
+    !(await loc.evaluate((e) => e.multiple))
+  )
+    fail('该发布页仅支持单图')
   await loc.setInputFiles(file, { timeout: 120000 })
 }
 async function prepareCustom(p, a, j, file, update, active) {
   await p.goto(a.edit, { waitUntil: 'domcontentloaded', timeout: 45000 })
-  update('uploading', '选择视频并等待表单')
-  await setFile(p, a, 'file', file, active)
+  update('uploading', '上传素材并等待表单')
+  await setFile(
+    p,
+    a,
+    Array.isArray(file) && a.fields.photos ? 'photos' : 'file',
+    file,
+    active,
+  )
   const f = a.fields
   if (j.coverPath && f.cover) await setFile(p, a, 'cover', j.coverPath, active)
   const entries = []
@@ -154,13 +166,18 @@ async function suggest(p, a) {
     }
     const files = matches('input[type=file]')
     const videos = files.filter((e) => /video|mp4|mov/i.test(e.accept))
-    choose('file', videos.length ? videos : files.filter((e) => !e.accept))
-    choose(
-      'cover',
-      files.filter(
-        (e) => /image|png|jpg/i.test(e.accept) && !videos.includes(e),
-      ),
+    const pictures = files.filter(
+      (e) => /image|png|jpg|jpeg|webp/i.test(e.accept) && !videos.includes(e),
     )
+    const albums = pictures.filter((e) => e.multiple)
+    const generic = files.filter((e) => !e.accept)
+    choose('file', videos.length ? videos : generic.length ? generic : pictures)
+    choose('photos', albums.length ? albums : !videos.length ? pictures : [])
+    if (videos.length || generic.length)
+      choose(
+        'cover',
+        pictures.filter((e) => !e.multiple),
+      )
     choose(
       'title',
       matches('input[type=text],input:not([type])', (e) =>

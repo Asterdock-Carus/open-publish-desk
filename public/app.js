@@ -10,13 +10,15 @@ const labels = {
 }
 const symbols = { xhs: '小红书', wx: '视', bili: 'B', dy: '抖', wb: '微' }
 const titles = {
-  compose: '选择视频和目标账号，统一填写发布内容。',
+  agents: '按账号分配权限，管理本机 MCP 和 REST 接入。',
+  compose: '视频与图文，一次编辑，同步到多个账号。',
   settings: '每个账号使用独立的浏览器配置。请在平台官方网站登录。',
   history: '时间以本机为准，公开状态请在各平台核对。',
 }
 const modes = { fill: '仅预填', now: '立即发布', timer: '定时发布' }
 const fieldNames = {
-  file: '视频上传框',
+  file: '通用上传框',
+  photos: '图文上传框',
   title: '标题框',
   body: '正文框',
   cover: '封面框',
@@ -68,6 +70,8 @@ function confirmAction(name, text, ok, when) {
   $('ok').textContent = ok
   $('reschedule').hidden = !when
   if (when) $('reschedule').value = local(when)
+  $('gapRow').hidden = ok !== '确认改期'
+  $('gap').value = ''
   $('confirm').returnValue = ''
   $('confirm').showModal()
   $('back').focus()
@@ -172,10 +176,10 @@ function sync() {
     types.length && types.length === accounts.filter((a) => a.enabled).length
       ? '取消全选'
       : '全选'
-  $('weibo').hidden = $('weibo').disabled = !types.includes('wb')
+  $('weibo').hidden = $('weibo').disabled = isAlbum || !types.includes('wb')
   $('aiRow').hidden = !types.includes('xhs')
-  $('shortRow').hidden = !types.includes('wx')
-  $('short').required = types.includes('wx')
+  $('shortRow').hidden = isAlbum || !types.includes('wx')
+  $('short').required = !isAlbum && types.includes('wx')
   if (!manualShort)
     $('short').value = Array.from(
       $('title').value.replace(/[^\p{L}\p{N}]/gu, ''),
@@ -193,6 +197,7 @@ function sync() {
   $('nDesc').textContent = $('desc').value.length + ' / 800'
   $('whenRow').hidden = mode !== 'timer'
   $('when').required = mode === 'timer'
+  previewDates()
   $('hint').textContent = {
     fill: '实际上传到所选平台，填写表单后停止。请在各后台检查封面、声明和可见范围。',
     now: '上传后按平台当前设置提交。未识别必填项或出现验证时，请检查对应后台。',
@@ -210,7 +215,7 @@ $('short').oninput = () => (manualShort = true)
 $('post').oninput = sync
 for (const b of document.querySelectorAll('[data-mode]'))
   b.onclick = () => {
-    document.querySelector('.seg .on').classList.remove('on')
+    document.querySelector('[data-mode].on').classList.remove('on')
     b.classList.add('on')
     mode = b.dataset.mode
     sync()
@@ -263,12 +268,18 @@ function renderAccounts() {
         col,
         'small',
         (full || subtitle !== a.name ? subtitle + ' · ' : '') +
-          (!a.enabled ? '已停用' : a.busy ? '任务执行中' : a.status),
+          (!a.enabled
+            ? '已停用'
+            : a.executing
+              ? '任务执行中'
+              : a.busy
+                ? '已有预约 · ' + a.status
+                : a.status),
       )
       if (a.enabled)
         button(item, a.status === '未打开' ? '登录' : '查看', () =>
           login(a),
-        ).disabled = a.busy
+        ).disabled = a.executing
       if (!full) {
         const box = node(item, 'input', '')
         box.type = 'checkbox'
@@ -392,7 +403,14 @@ $('clear').onclick = () => {
 $('post').onsubmit = async (e) => {
   e.preventDefault()
   if (saving) return
-  if (!video) return toast('请先选择视频')
+  const photos = isAlbum
+  if (photos ? !pictures.length : !video)
+    return toast(photos ? '请添加图片' : '请先选择视频')
+  const upload = photos
+    ? new Blob(pictures)
+    : cover
+      ? new Blob([video, cover])
+      : video
   const targets = picked()
   if (!targets.length) return toast('请至少选择一个目标账号')
   const d = {
@@ -400,8 +418,10 @@ $('post').onsubmit = async (e) => {
     when: Date.parse($('when').value),
     ids: targets.map((a) => a.id),
     revisions: Object.fromEntries(targets.map((a) => [a.id, a.rev])),
-    filename: video.name,
-    coverSize: cover?.size || 0,
+    format: photos ? 'photos' : 'video',
+    sizes: photos ? pictures.map((f) => f.size) : undefined,
+    filename: photos ? undefined : video.name,
+    coverSize: photos ? 0 : cover?.size || 0,
     tags: [
       ...new Set(
         $('tags')
@@ -423,19 +443,39 @@ $('post').onsubmit = async (e) => {
     d[key] = $(key).value
   if (mode === 'timer' && !(d.when > Date.now()))
     return toast('请选择未来的发布时间')
+  let dates = ''
+  if (mode === 'timer') {
+    d.repeat = ruleValue()
+    try {
+      const times = occurrences(d.when, d.repeat)
+      dates =
+        (times.length > 1
+          ? '同一内容将重复发布 ' +
+            times.length +
+            ' 次，至 ' +
+            display(times.at(-1)) +
+            '\n'
+          : '') +
+        '首次 ' +
+        display(times[0]) +
+        '（本地时间）\n'
+    } catch (e) {
+      return toast(e.message)
+    }
+  }
   const line = targets
     .map((a) => a.name + ' · ' + new URL(a.edit).hostname)
     .join('\n')
   const summary =
     d.title +
     '\n' +
-    video.name +
-    '\n封面　' +
-    (cover?.name || '平台默认') +
+    (photos
+      ? pictures.map((f, i) => i + 1 + '. ' + f.name).join('\n')
+      : video.name + '\n封面　' + (cover?.name || '平台默认')) +
     '\n\n' +
     line +
     '\n\n' +
-    (mode === 'timer' ? display(d.when) + '（本地时间）\n' : '') +
+    dates +
     (mode === 'fill'
       ? '将向以上平台上传素材，停在正式提交前。'
       : '请先确认登录账号、可见范围、素材权利及内容声明。确认后允许向以上平台提交。')
@@ -452,7 +492,8 @@ $('post').onsubmit = async (e) => {
   $('submit').disabled = true
   $('submit').textContent = '正在保存素材…'
   try {
-    await api('publish', d, cover ? new Blob([video, cover]) : video)
+    await api('publish', d, upload)
+    clearFilters()
     $('preview').pause()
     view('history')
     await refresh()
@@ -507,21 +548,27 @@ async function action(j, op, id) {
 function renderJobs() {
   $('jobs').replaceChildren()
   $('total').textContent = jobs.length
-  if (!jobs.length)
+  const shown = filtered()
+  updateSelection(shown)
+  if (!shown.length)
     node(
       $('jobs'),
       'p',
-      '还没有发布任务。创建任务后可在这里查看各账号进度。',
+      jobs.length ? '没有匹配的任务。' : '创建任务后可在这里查看各账号进度。',
       'card empty',
     )
   const cancellable = (s) =>
-    ['queued', 'opening', 'uploading', 'filling', 'waiting'].includes(s)
-  for (const j of jobs) {
+    ['paused', 'queued', 'opening', 'uploading', 'filling', 'waiting'].includes(
+      s,
+    )
+  for (const j of shown) {
     const card = node($('jobs'), 'article', '', 'card'),
       top = node(card, 'div', '', 'row')
-    node(top, 'h3', j.title)
+    jobHeading(top, j)
     const actions = node(top, 'div', '', 'buttons'),
       states = Object.values(j.parts).map((v) => v.state)
+    if (j.series && eligible(j))
+      button(actions, '选中同组', () => selectSeries(j))
     if (j.mode === 'timer' && states.every((x) => x === 'queued'))
       button(actions, '改期', () => action(j, 'move'))
     if (states.some(cancellable))
@@ -531,14 +578,23 @@ function renderJobs() {
     node(
       card,
       'p',
-      modes[j.mode] + '  ·  ' + display(j.when) + '  ·  ' + j.filename,
+      [
+        j.format === 'photos' ? '图文' : '视频',
+        modes[j.mode],
+        display(j.when),
+        j.filename,
+        j.series && '第 ' + j.index + ' / ' + j.count + ' 次',
+        j.source && 'Agent · ' + j.source,
+      ]
+        .filter(Boolean)
+        .join(' · '),
     )
     for (const [id, part] of Object.entries(j.parts)) {
       const row = node(card, 'div', '', 'part')
       row.dataset.state = part.state
       node(row, 'b', part.name)
       node(row, 'span', part.note)
-      if (!['queued', 'missed', 'cancelled'].includes(part.state))
+      if (!['paused', 'queued', 'missed', 'cancelled'].includes(part.state))
         button(row, '查看页面', () => action(j, 'open', id))
       if (cancellable(part.state))
         button(row, '停止', () => action(j, 'cancel', id))
@@ -552,6 +608,7 @@ async function refresh() {
     const state = await api('state')
     accounts = state.accounts
     jobs = state.jobs
+    renderAgents(state.agents)
     if (JSON.stringify(accounts) !== lastAccounts) {
       renderAccounts()
       lastAccounts = JSON.stringify(accounts)
@@ -571,6 +628,3 @@ async function refresh() {
     $('online').textContent = '服务已离线'
   }
 }
-sync()
-refresh()
-setInterval(refresh, 3000)

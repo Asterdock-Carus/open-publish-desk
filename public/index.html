@@ -6,7 +6,9 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <link rel="icon" href="/mark.svg" />
     <link rel="stylesheet" href="/style.css" />
+    <script defer src="/calendar.js"></script>
     <script defer src="/app.js"></script>
+    <script defer src="/studio.js"></script>
   </head>
   <body>
     <aside>
@@ -20,13 +22,13 @@
             <path
               d="M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7M17 4l3 3M9 15l4-1L22 5l-3-3-9 9z"
             /></svg
-          >发布视频
+          >发布作品
         </button>
         <button data-view="history">
           <svg viewBox="0 0 24 24">
             <circle cx="12" cy="12" r="9" />
             <path d="M12 7v6l4 2" /></svg
-          >任务记录 <span id="total">0</span>
+          >预约与记录 <span id="total">0</span>
         </button>
         <button data-view="settings">
           <svg viewBox="0 0 24 24">
@@ -36,15 +38,20 @@
             <path d="M14 17h7m-3.5-3.5v7" /></svg
           >平台与账号
         </button>
+        <button data-view="agents">
+          <svg viewBox="0 0 24 24">
+            <path d="M8 6L2 12l6 6m8-12l6 6-6 6M14 3l-4 18" /></svg
+          >Agent 接入
+        </button>
       </nav>
       <div class="about">
-        <span id="online">正在连接</span><small>本地版 · v0.1.0</small>
+        <span id="online">正在连接</span><small>本地版 · v0.2.0</small>
       </div>
     </aside>
     <main>
       <header>
         <div>
-          <h1 id="heading">发布视频</h1>
+          <h1 id="heading">发布作品</h1>
           <p id="sub"></p>
         </div>
         <time id="clock"></time>
@@ -52,35 +59,64 @@
       <section id="compose">
         <form id="post">
           <div class="card">
-            <h2>视频与封面</h2>
-            <div class="media">
-              <label class="drop" id="drop" tabindex="0" for="file"
-                ><svg viewBox="0 0 24 24">
-                  <path
-                    d="M12 16V3m-5 5 5-5 5 5M4 15v4q0 2 2 2h12q2 0 2-2v-4"
-                  /></svg
-                ><b>选择或拖放视频</b
-                ><small>MP4、MOV、M4V · 最大 8 GB</small></label
-              ><input
-                hidden
-                type="file"
-                id="file"
-                accept=".mp4,.mov,.m4v"
-              /><video hidden controls muted id="preview" playsinline></video>
-              <label class="drop cover" id="coverDrop" tabindex="0" for="image"
-                ><svg viewBox="0 0 24 24">
-                  <rect x="3" y="3" width="18" height="18" rx="3" />
-                  <circle cx="9" cy="9" r="2" />
-                  <path d="m4 18 5-5 3 3 4-5 5 6" /></svg
-                ><b>添加封面</b><small>JPG、PNG · 5 MB</small
-                ><img hidden id="thumb" alt="封面预览"
-              /></label>
-              <input hidden type="file" id="image" accept=".jpg,.jpeg,.png" />
+            <div class="row mediaHead">
+              <h2>作品素材</h2>
+              <div class="seg">
+                <button type="button" data-format="video" class="on">
+                  视频</button
+                ><button type="button" data-format="photos">图文</button>
+              </div>
             </div>
-            <div class="inline" id="selected" hidden>
-              <span id="filename"></span
-              ><button type="button" id="replace">更换视频</button
-              ><button type="button" id="clear">移除封面</button>
+            <div id="photoArea" hidden>
+              <label id="photoDrop" tabindex="0"
+                ><b>＋ 添加或拖放图片</b
+                ><span>1–9 张 · JPG / PNG / WebP · 单张 ≤ 10 MB</span
+                ><input
+                  id="photos"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  multiple
+                  hidden
+              /></label>
+              <div id="gallery"></div>
+              <small
+                >首图优先展示。图片顺序、声明和实际展示效果请在各平台核对。</small
+              >
+            </div>
+            <div id="videoArea">
+              <div class="media">
+                <label class="drop" id="drop" tabindex="0" for="file"
+                  ><svg viewBox="0 0 24 24">
+                    <path
+                      d="M12 16V3m-5 5 5-5 5 5M4 15v4q0 2 2 2h12q2 0 2-2v-4"
+                    /></svg
+                  ><b>选择或拖放视频</b
+                  ><small>MP4、MOV、M4V · 最大 8 GB</small></label
+                ><input
+                  hidden
+                  type="file"
+                  id="file"
+                  accept=".mp4,.mov,.m4v"
+                /><video hidden controls muted id="preview" playsinline></video>
+                <label
+                  class="drop cover"
+                  id="coverDrop"
+                  tabindex="0"
+                  for="image"
+                  ><svg viewBox="0 0 24 24">
+                    <rect x="3" y="3" width="18" height="18" rx="3" />
+                    <circle cx="9" cy="9" r="2" />
+                    <path d="m4 18 5-5 3 3 4-5 5 6" /></svg
+                  ><b>添加封面</b><small>JPG、PNG · 5 MB</small
+                  ><img hidden id="thumb" alt="封面预览"
+                /></label>
+                <input hidden type="file" id="image" accept=".jpg,.jpeg,.png" />
+              </div>
+              <div class="inline" id="selected" hidden>
+                <span id="filename"></span
+                ><button type="button" id="replace">更换视频</button
+                ><button type="button" id="clear">移除封面</button>
+              </div>
             </div>
             <hr />
             <h2>作品信息</h2>
@@ -102,7 +138,7 @@
                 id="desc"
                 maxlength="800"
                 rows="5"
-                placeholder="介绍视频的内容"
+                placeholder="介绍作品的内容"
               ></textarea>
             </label>
             <label
@@ -171,13 +207,116 @@
               <label id="whenRow" hidden
                 >本地时间<input id="when" type="datetime-local"
               /></label>
+              <fieldset id="schedule" hidden disabled>
+                <label
+                  >重复规则<select id="rule">
+                    <option value="">仅一次</option>
+                    <option value="daily">每天</option>
+                    <option value="workdays">周一至周五</option>
+                    <option value="weekly">每周指定日期</option>
+                    <option value="interval">每隔几天</option>
+                  </select></label
+                >
+                <div class="choices" id="weekdays" hidden></div>
+                <div class="split">
+                  <label id="timesRow"
+                    >总次数（含首次）<input
+                      type="number"
+                      id="times"
+                      min="2"
+                      max="60"
+                      value="3"
+                      required /></label
+                  ><label id="stepRow"
+                    >间隔天数<input
+                      type="number"
+                      id="step"
+                      min="1"
+                      max="90"
+                      value="2"
+                      required
+                  /></label>
+                </div>
+                <details id="dates">
+                  <summary id="dateSummary"></summary>
+                  <div id="dateList"></div>
+                </details>
+              </fieldset>
               <p id="hint"></p>
               <button id="submit" class="primary">预填到创作后台</button>
             </div>
           </div>
         </form>
       </section>
-      <section id="history" hidden><div id="jobs"></div></section>
+      <section id="history" hidden>
+        <div class="card queueBar">
+          <div class="row">
+            <h2>批量管理 <small id="pickedCount"></small></h2>
+            <button id="pickAll">全选可管理项</button>
+          </div>
+          <div class="split">
+            <input
+              id="query"
+              type="search"
+              aria-label="搜索任务"
+              placeholder="搜索标题、账号或 Agent"
+            /><select id="filter" aria-label="筛选状态">
+              <option value="">全部记录</option>
+              <option value="queued">待执行预约</option>
+              <option value="paused">已暂停</option>
+              <option value="attention">需核对</option>
+            </select>
+          </div>
+          <div class="buttons">
+            <button data-op="pause">暂停</button
+            ><button data-op="resume">恢复</button
+            ><button data-op="move">批量改期</button
+            ><button class="danger" data-op="cancel">取消预约</button>
+          </div>
+        </div>
+        <div id="jobs"></div>
+      </section>
+      <section id="agents" hidden>
+        <div class="card">
+          <h2>连接本机 Agent</h2>
+          <p>
+            支持 MCP 与 REST。每个密钥独立授权，默认只读。仅将密钥交给可信工具。
+          </p>
+          <code id="endpoints"></code>
+          <form id="grant">
+            <label
+              >Agent 名称<input
+                id="agentName"
+                required
+                maxlength="36"
+                placeholder="例如 内容运营助手"
+            /></label>
+            <h3>可操作账号</h3>
+            <div class="choices" id="granted"></div>
+            <h3>附加权限</h3>
+            <div class="choices" id="scopes"></div>
+            <p>
+              预填会真实上传。定时与立即发布允许直接对外提交。管理权限可改动所选账号范围内的全部待执行预约。
+            </p>
+            <button class="primary">生成专用密钥</button>
+          </form>
+        </div>
+        <div id="tokens"></div>
+      </section>
+      <dialog id="secret">
+        <h2>密钥仅显示一次</h2>
+        <p>
+          在 Agent 的授权设置中使用 Bearer
+          密钥。请妥善保存，避免粘贴到聊天或公开代码中。
+        </p>
+        <code id="keyValue"></code>
+        <p>该 Agent 的素材目录</p>
+        <code id="inbox"></code>
+        <div class="buttons">
+          <button id="copyKey">复制密钥</button
+          ><button class="primary" id="doneKey">完成</button>
+        </div>
+      </dialog>
       <section id="settings" hidden>
         <div class="card">
           <div class="row">
@@ -237,7 +376,7 @@
           </p>
           <div class="split">
             <label
-              >视频上传框 *<input
+              >通用上传框 *<input
                 id="f-file"
                 required
                 placeholder="input[type=file]" /></label
@@ -248,6 +387,10 @@
               >标题框<input
                 id="f-title"
                 placeholder="input[name=title]" /></label
+            ><label
+              >图文上传框<input
+                id="f-photos"
+                placeholder="留空使用通用上传框" /></label
             ><label>正文框<input id="f-body" placeholder="textarea" /></label>
           </div>
           <details id="auto">
@@ -274,6 +417,14 @@
       <h2 id="confirmName"></h2>
       <p id="message"></p>
       <input id="reschedule" hidden type="datetime-local" />
+      <label id="gapRow" hidden
+        >重新排列间隔（分钟）<input
+          type="number"
+          id="gap"
+          min="1"
+          max="10080"
+          placeholder="留空保留原间隔"
+      /></label>
       <div class="buttons">
         <button id="back">返回</button
         ><button id="ok" class="primary">确认</button>

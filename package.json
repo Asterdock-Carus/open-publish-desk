@@ -1,8 +1,8 @@
 {
   "name": "open-publish-desk",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Local video publishing desk with isolated accounts, scheduled jobs and configurable web forms",
+  "description": "Local video and photo publishing with recurring schedules, batch controls, MCP and REST",
   "license": "MIT",
   "engines": {
     "node": ">=22"

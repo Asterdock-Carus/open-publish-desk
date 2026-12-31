@@ -33,6 +33,50 @@ async function test() {
     await ctx.route('**/*', (r) => {
       const u = r.request().url()
       if (u.startsWith(host + '/')) return r.continue()
+      const mocks = {
+        't.bilibili.com': [
+          '',
+          'bili-rich-textarea__inner',
+          'bili-dyn-publishing__pics__item',
+          '发布动态',
+        ],
+        'creator.xiaohongshu.com': ['', 'tiptap', 'image-item', '发布'],
+        'creator.douyin.com': [
+          '<button>发布图文</button>',
+          'zone-container',
+          'image-item',
+          '发布',
+        ],
+        'channels.weixin.qq.com': [
+          '<button>图文</button><button>发表图文</button>',
+          'input-editor',
+          'picture-item',
+          '发表',
+        ],
+        'weibo.com': ['', '', 'picItem', '发送'],
+      }
+      const fixture = mocks[new URL(u).hostname]
+      if (fixture) {
+        const [enter, cls, preview, post] = fixture
+        return r.fulfill({
+          contentType: 'text/html; charset=utf-8',
+          body:
+            enter +
+            '<input type=file accept="image/*" multiple onchange="for(const file of this.files){let box=document.createElement(\'div\');box.className=\'' +
+            preview +
+            "';box.innerHTML='<img width=30 height=30>';document.body.append(box)}\">" +
+            (cls
+              ? '<input placeholder="标题"><div class="' +
+                cls +
+                '" contenteditable="true"></div>'
+              : '<textarea placeholder="新鲜事"></textarea>') +
+            '<button onclick="submitted();document.querySelector(\'span\').hidden=false">' +
+            post +
+            '</button><span hidden>' +
+            (post === '发表' ? '发表成功' : '发布成功') +
+            '</span>',
+        })
+      }
       if (u !== url) return r.abort()
       return r.fulfill({
         contentType: 'text/html; charset=utf-8',
@@ -115,9 +159,85 @@ async function test() {
       .getByText('新名称', { exact: true })
       .waitFor({ state: 'detached' })
     assert.equal(await p.locator('.account').count(), 5)
+    await p.reload()
+    await p.waitForSelector('.target')
+    await p.click('[data-format=photos]')
+    const photo = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      'base64',
+    )
+    await p.setInputFiles(
+      '#photos',
+      ['a.png', 'b.png'].map((name) => ({
+        name,
+        mimeType: 'image/png',
+        buffer: photo,
+      })),
+    )
+    await p.locator('#gallery button[title=后移]').first().click()
+    assert.equal(
+      await p.locator('#gallery img').first().getAttribute('alt'),
+      'b.png',
+    )
+    await p.click('#all')
+    await p.fill('#title', '城市散步指南')
+    await p.fill('#desc', '清晨沿着河岸散步。')
+    await p.click('[data-mode=timer]')
+    await p.selectOption('#rule', 'weekly')
+    await p.locator('#weekdays input').first().check()
+    await p.click('#dates summary')
+    assert.equal(await p.locator('#dateList div').count(), 3)
+    await p.setViewportSize({ width: 390, height: 844 })
+    assert.equal(
+      await p.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+      0,
+    )
+    await p.setViewportSize({ width: 1440, height: 950 })
+    await p.click('#submit')
+    await p.click('#ok')
+    await p.waitForSelector('#jobs .jobTitle input')
+    assert.equal(await p.locator('#jobs .jobTitle input').count(), 3)
+    await p.locator('#jobs').getByText('选中同组').first().click()
+    await p.click('[data-op=pause]')
+    await p.click('#ok')
+    await p.waitForSelector('[data-state=paused]')
+    assert.equal(await p.locator('[data-state=paused]').count(), 15)
+    await p.click('#pickAll')
+    await p.click('[data-op=move]')
+    await p.fill('#gap', '180')
+    await p.click('#ok')
+    await p.waitForSelector('[data-op=move]:disabled')
+    await p.click('#pickAll')
+    await p.click('[data-op=resume]')
+    await p.click('#ok')
+    await p.waitForSelector('[data-state=queued]')
+    await p.click('#pickAll')
+    await p.click('[data-op=cancel]')
+    await p.click('#ok')
+    await p.waitForSelector('[data-state=cancelled]')
+    await p.click('[data-view=agents]')
+    await p.fill('#agentName', '测试助手')
+    await p.locator('#granted input').first().check()
+    await p.click('#grant button')
+    await p.waitForSelector('#secret[open]')
+    assert.match(await p.textContent('#keyValue'), /^opd_/)
+    await p.click('#doneKey')
+    await p.click('#tokens .danger')
+    await p.click('#ok')
+    await p.waitForSelector('#tokens article', { state: 'detached' })
+    await p.click('[data-view=compose]')
+    await p.click('[data-mode=now]')
+    await p.click('#submit')
+    await p.click('#ok')
+    await p.waitForFunction(
+      () => document.querySelectorAll('[data-state=accepted]').length === 6,
+      null,
+      { timeout: 45000 },
+    )
+    assert.equal(clicks, 6)
     assert.deepEqual(errors, [])
     console.log(
-      'PASS Desktop, mobile, account CRUD, CSS checks, prefill and one simulated submission',
+      'PASS Desktop, mobile, account CRUD, CSS checks, prefill video, album, five mock sites, series, batch and Agent access',
     )
   } finally {
     await browser.close()
